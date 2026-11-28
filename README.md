@@ -96,3 +96,82 @@
 <div class="status" id="status" role="status" aria-live="polite"></div>
 
 <script src="app.js"></script>
+
+(function () {
+  "use strict";
+
+  const API = "https://api.github.com";
+  const AURA_AVATAR = "img/avatar.jpg";
+  const COLORS = {
+    JavaScript: "#f1e05a", TypeScript: "#3178c6", Python: "#3572A5", HTML: "#e34c26",
+    CSS: "#563d7c", C: "#555555", "C++": "#f34b7d", "C#": "#178600", Shell: "#89e051",
+    Rust: "#dea584", Go: "#00ADD8", Java: "#b07219", Ruby: "#701516", PHP: "#4F5D95",
+    Kotlin: "#A97BFF", Swift: "#F05138", Dart: "#00B4AB", Lua: "#000080", Makefile: "#427819",
+    Assembly: "#6E4C13", PowerShell: "#012456", Dockerfile: "#384d54", Vue: "#41b883",
+    SCSS: "#c6538c", Svelte: "#ff3e00", Jupyter: "#DA5B0B", CMake: "#DA3434", Perl: "#0298c3",
+    Scala: "#c22d40", Haskell: "#5e5086", Elixir: "#6e4a7e", Erlang: "#B83998",
+    Clojure: "#db5855", Zig: "#ec915c", Nim: "#ffc200", "Objective-C": "#438eff",
+    OCaml: "#3be133", R: "#198CE7", Roff: "#ecdebe", Julia: "#a270ba",
+    Godot: "#6aa9ff", GLSL: "#5686a5", CoffeeScript: "#244776", Groovy: "#4298b8",
+    Fortran: "#4d41b1", MATLAB: "#e16737", SQL: "#e38c00", Solidity: "#AA6746",
+    Nix: "#7e7eff", TeX: "#3D6117", Vim: "#199f4b", Emacs: "#c065db", Prolog: "#74283c",
+    VHDL: "#adb2cb", Verilog: "#b2b7f8", D: "#ba595e", Crystal: "#000100",
+    Lean: "#5a7bd8", Idris: "#b30000", Apex: "#1797c0",
+    Twig: "#c1d026", Smarty: "#f0c040", Pug: "#a86454", Stylus: "#ff6347",
+    Less: "#1d365d", Handlebars: "#f7931e", Nunjucks: "#1E4AEC", Liquid: "#67b8de",
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const statusEl = $("#status");
+  let statusTimer = 0;
+
+  function say(text, isError) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("err", Boolean(isError));
+    statusEl.classList.add("show");
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => statusEl.classList.remove("show"), isError ? 9000 : 4000);
+  }
+
+  function num(value) {
+    if (value === null || value === undefined) return "—";
+    if (value >= 1e6) return (value / 1e6).toFixed(1).replace(".0", "") + " млн";
+    if (value >= 1e3) return (value / 1e3).toFixed(1).replace(".0", "") + " тыс.";
+    return String(value);
+  }
+
+  function ago(dateStr) {
+    const day = 86400000;
+    const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / day);
+    if (diff <= 0) return "сегодня";
+    if (diff === 1) return "вчера";
+    if (diff < 30) return diff + " дн назад";
+    if (diff < 365) return Math.floor(diff / 30) + " мес назад";
+    return Math.floor(diff / 365) + " г назад";
+  }
+
+  function esc(text) {
+    return String(text === null || text === undefined ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function jsonp(path) {
+    return new Promise((resolve, reject) => {
+      const cb = "ghcb" + Math.random().toString(36).slice(2);
+      const script = document.createElement("script");
+      const url = API + path + (path.indexOf("?") >= 0 ? "&" : "?") + "callback=" + cb;
+      let done = false;
+      const cleanup = () => {
+        delete window[cb];
+        if (script.parentNode) script.parentNode.removeChild(script);
+      };
+      window[cb] = (data) => {
+        done = true;
+        cleanup();
+        if (data && data.meta && data.meta.status && data.meta.status !== 200) {
+          const code = data.meta.status;
+          if (code === 404) reject(new Error("Профиль не найден — проверьте имя пользователя"));
+          else if (code === 403 || code === 429) reject(new Error("GitHub ограничил частоту запросов — попробуйте через час"));
+          else reject(new Error("GitHub ответил ошибкой " + code));
+
